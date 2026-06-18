@@ -1,0 +1,13 @@
+services:
+  personal-s3:
+    build: .
+    ports:
+      - "8000:8000"
+    volumes:
+      - ./storage:/app/storage
+      - ./credentials.json:/app/credentials.json
+    environment:
+      STORAGE_ROOT: storage
+      CREDENTIALS_FILE: credentials.json
+      AWS_REGION: us-east-1
+    restart: unless-stopped
