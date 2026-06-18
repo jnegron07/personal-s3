@@ -38,9 +38,7 @@ def _canonical_headers(signed_header_names: list[str], request: Request) -> str:
 
 
 async def _payload_hash(request: Request) -> str:
-    sha256_header = request.headers.get("x-amz-content-sha256", "")
-    if sha256_header and sha256_header != _UNSIGNED_PAYLOAD:
-        return sha256_header
+    # Always compute from body — never trust UNSIGNED-PAYLOAD to skip integrity check
     body = await request.body()
     return hashlib.sha256(body).hexdigest()
 
@@ -86,6 +84,14 @@ async def verify_sigv4(request: Request) -> str:
     amz_date = request.headers.get("x-amz-date", "")
     if not amz_date:
         raise HTTPException(status.HTTP_403_FORBIDDEN, detail="Missing x-amz-date header")
+
+    # Reject requests outside ±15-minute window (prevents replay attacks)
+    try:
+        req_time = datetime.strptime(amz_date, "%Y%m%dT%H%M%SZ").replace(tzinfo=timezone.utc)
+    except ValueError:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, detail="Invalid x-amz-date format")
+    if abs((datetime.now(timezone.utc) - req_time).total_seconds()) > 900:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, detail="Request timestamp too skewed")
 
     credential_scope = f"{date_str}/{region}/{service}/aws4_request"
     string_to_sign = "\n".join([

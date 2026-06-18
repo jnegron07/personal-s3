@@ -1,5 +1,6 @@
 """Web browser UI — no auth required (read-only browse + download)."""
 from datetime import datetime, timezone
+from html import escape
 from pathlib import Path
 
 from fastapi import APIRouter, HTTPException, status
@@ -58,9 +59,10 @@ async def bucket_list():
             total_size = _fmt_size(sum(o["size"] for o in objects))
         except Exception:
             count, total_size = 0, "—"
+        safe_name = escape(b["name"])
         rows += (
             f"<tr>"
-            f"<td><a href='/browse/{b['name']}/'>{b['name']}</a></td>"
+            f"<td><a href='/browse/{safe_name}/'>{safe_name}</a></td>"
             f"<td>{count} objects</td>"
             f"<td>{total_size}</td>"
             f"<td>{_fmt_date(b['creation_date'])}</td>"
@@ -91,14 +93,16 @@ async def object_list(bucket: str):
     except FileNotFoundError:
         raise HTTPException(status.HTTP_404_NOT_FOUND, detail="Bucket not found")
 
+    safe_bucket = escape(bucket)
     rows = ""
     for o in objects:
+        safe_key = escape(o["key"])
         rows += (
             f"<tr>"
-            f"<td><a href='/browse/{bucket}/{o['key']}'>{o['key']}</a></td>"
+            f"<td><a href='/browse/{safe_bucket}/{safe_key}'>{safe_key}</a></td>"
             f"<td>{_fmt_size(o['size'])}</td>"
             f"<td>{_fmt_date(o['last_modified'])}</td>"
-            f"<td><span class='badge'>{o['etag']}</span></td>"
+            f"<td><span class='badge'>{escape(o['etag'])}</span></td>"
             f"</tr>"
         )
     if not rows:
@@ -106,11 +110,11 @@ async def object_list(bucket: str):
 
     return HTMLResponse(f"""<!doctype html><html lang='en'><head>
 <meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'>
-<title>{bucket} — Personal S3</title><style>{_CSS}</style></head><body>
+<title>{safe_bucket} — Personal S3</title><style>{_CSS}</style></head><body>
 <header><span class='logo'>🪣</span><h1>Personal S3</h1></header>
 <main>
-<nav><a href='/browse/'>Buckets</a> / {bucket}</nav>
-<h2>{bucket}</h2>
+<nav><a href='/browse/'>Buckets</a> / {safe_bucket}</nav>
+<h2>{safe_bucket}</h2>
 <div class='card'>
 <table>
 <thead><tr><th>Key</th><th>Size</th><th>Last Modified</th><th>ETag</th></tr></thead>
@@ -126,6 +130,8 @@ async def download_object(bucket: str, key: str):
         data, content_type = get_object(bucket, key)
     except FileNotFoundError:
         raise HTTPException(status.HTTP_404_NOT_FOUND, detail="Object not found")
+    except ValueError:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, detail="Invalid key")
 
     filename = Path(key).name
 

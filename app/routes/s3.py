@@ -23,6 +23,11 @@ def _xml(tag: str, content: str) -> Response:
     return Response(content=f'<?xml version="1.0" encoding="UTF-8"?>{content}', media_type="application/xml")
 
 
+def _guard_key(key: str) -> None:
+    if ".." in key.split("/"):
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, detail="InvalidKey")
+
+
 # ── Bucket operations ────────────────────────────────────────────────────────
 
 @router.get("/")
@@ -89,21 +94,25 @@ async def list_objects_route(bucket: str, access_key: Auth, prefix: str = ""):
 async def put_object_route(bucket: str, key: str, request: Request, access_key: Auth):
     if not key:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, detail="Key cannot be empty")
+    _guard_key(key)
     content_type = request.headers.get("content-type", "application/octet-stream")
     body = await request.body()
     try:
         etag = put_object(bucket, key, body, content_type)
-    except FileNotFoundError:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, detail="NoSuchBucket")
+    except (FileNotFoundError, ValueError):
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, detail="InvalidKey")
     return Response(status_code=status.HTTP_200_OK, headers={"ETag": etag})
 
 
 @router.get("/{bucket}/{key:path}")
 async def get_object_route(bucket: str, key: str, access_key: Auth):
+    _guard_key(key)
     try:
         data, content_type = get_object(bucket, key)
     except FileNotFoundError:
         raise HTTPException(status.HTTP_404_NOT_FOUND, detail="NoSuchKey")
+    except ValueError:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, detail="InvalidKey")
 
     def _stream():
         chunk = 65536
@@ -115,8 +124,11 @@ async def get_object_route(bucket: str, key: str, access_key: Auth):
 
 @router.delete("/{bucket}/{key:path}")
 async def delete_object_route(bucket: str, key: str, access_key: Auth):
+    _guard_key(key)
     try:
         delete_object(bucket, key)
     except FileNotFoundError:
         raise HTTPException(status.HTTP_404_NOT_FOUND, detail="NoSuchKey")
+    except ValueError:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, detail="InvalidKey")
     return Response(status_code=status.HTTP_204_NO_CONTENT)

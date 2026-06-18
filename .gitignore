@@ -2,6 +2,7 @@ storage/
 __pycache__/
 *.pyc
 .env
+credentials.json
 .venv/
 venv/
 *.egg-info/

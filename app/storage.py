@@ -12,9 +12,12 @@ def _bucket_path(bucket: str) -> Path:
 
 
 def _object_path(bucket: str, key: str) -> Path:
-    # Prevent path traversal
-    safe_key = Path(key).as_posix().lstrip("/")
-    return _bucket_path(bucket) / safe_key
+    base = _bucket_path(bucket).resolve()
+    candidate = (base / key).resolve()
+    # Reject any path that escapes the bucket directory
+    if not str(candidate).startswith(str(base) + "/") and candidate != base:
+        raise ValueError("Path traversal detected")
+    return candidate
 
 
 def list_buckets() -> list[dict]:
