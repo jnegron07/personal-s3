@@ -8,9 +8,13 @@ REGION = os.getenv("AWS_REGION", "us-east-1")
 SERVICE = "s3"
 
 def load_credentials() -> dict[str, str]:
-    """Returns {access_key: secret_key} mapping."""
-    if not CREDENTIALS_FILE.exists():
-        default = {"AKIAIOSFODNN7EXAMPLE": "wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY"}
-        CREDENTIALS_FILE.write_text(json.dumps(default, indent=2))
-        return default
-    return json.loads(CREDENTIALS_FILE.read_text())
+    """Returns {access_key: secret_key} mapping.
+    Priority: CREDENTIALS_JSON env var > CREDENTIALS_FILE > hardcoded default.
+    """
+    raw = os.getenv("CREDENTIALS_JSON")
+    if raw:
+        return json.loads(raw)
+    if CREDENTIALS_FILE.exists():
+        return json.loads(CREDENTIALS_FILE.read_text())
+    # Dev-only default — never use in production
+    return {"AKIAIOSFODNN7EXAMPLE": "wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY"}

@@ -1,0 +1,18 @@
+services:
+  - type: web
+    name: personal-s3
+    env: docker
+    dockerfilePath: ./Dockerfile
+    plan: starter          # starter = $7/mo, required for persistent disk
+    healthCheckPath: /health
+    envVars:
+      - key: STORAGE_ROOT
+        value: /data/storage
+      - key: CREDENTIALS_JSON
+        sync: false        # set manually in Render dashboard (Secret)
+      - key: AWS_REGION
+        value: us-east-1
+    disk:
+      name: s3-storage
+      mountPath: /data
+      sizeGB: 10
